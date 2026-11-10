@@ -1,4 +1,4 @@
-// admin_plataform.js - COMPLETO
+// admin_plataform.js - COMPLETO E CORRIGIDO (XSS mitigado)
 const API_BASE_URL = window.location.origin + '/api';
 let csrfToken = '';
 let ongsData = [], doadoresData = [], anunciosData = [], comunicacoesData = [];
@@ -65,6 +65,14 @@ function escapeHtml(texto) {
     const div = document.createElement('div'); 
     div.textContent = texto; 
     return div.innerHTML; 
+}
+
+// Helper: cria elemento com texto seguro
+function criarEl(tag, className, texto) {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    if (texto !== undefined && texto !== null) el.textContent = texto;
+    return el;
 }
 
 function abrirModal(id) { 
@@ -136,9 +144,16 @@ async function carregarDashboard() {
         document.getElementById('solicitacoes-exclusao').textContent = data.solicitacoes_exclusao_pendentes || 0;
         
         const logs = data.logs_recentes || [];
-        document.getElementById('logs-recentes').innerHTML = logs.slice(0,10).map(l => 
-            `<tr><td>${new Date(l.data).toLocaleString()}</td><td>${l.evento}</td><td>${l.usuario || '-'}</td><td>${l.ip || '-'}</td></tr>`
-        ).join('');
+        const tbody = document.getElementById('logs-recentes');
+        tbody.innerHTML = '';
+        logs.slice(0, 10).forEach(l => {
+            const tr = document.createElement('tr');
+            tr.appendChild(criarEl('td', null, new Date(l.data).toLocaleString()));
+            tr.appendChild(criarEl('td', null, l.evento || ''));
+            tr.appendChild(criarEl('td', null, l.usuario || '-'));
+            tr.appendChild(criarEl('td', null, l.ip || '-'));
+            tbody.appendChild(tr);
+        });
 
         await carregarCarteiraPlataforma();
     } catch(e) { 
@@ -180,40 +195,71 @@ async function carregarCarteiraPlataforma() {
 }
 
 function abrirModalSaquePlataforma() {
-    const modal = document.getElementById('modal-saque-plataforma');
-    if (modal) {
-        modal.style.display = 'flex';
+    const modalExistente = document.getElementById('modal-saque-plataforma');
+    if (modalExistente) {
+        modalExistente.style.display = 'flex';
         carregarCarteiraPlataforma();
         return;
     }
 
-    const modalHTML = `
-        <div id="modal-saque-plataforma" class="modal" style="display: flex;">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h3>Saque da Carteira da Plataforma</h3>
-                    <span class="modal-close" onclick="fecharModal('modal-saque-plataforma')">&times;</span>
-                </div>
-                <form id="form-saque-plataforma">
-                    <div class="form-group">
-                        <label>Valor (R$) *</label>
-                        <input type="number" id="valor-saque-plataforma" min="10" step="0.01" required placeholder="Minimo R$ 10,00">
-                        <small style="color: #7f8c8d;">Saldo disponivel: <span id="saque-plataforma-saldo">R$ 0,00</span></small>
-                    </div>
-                    <div class="form-group">
-                        <label>Conta Bancaria *</label>
-                        <input type="text" id="conta-saque-plataforma" required placeholder="Banco - Agencia - Conta">
-                    </div>
-                    <button type="submit" class="btn btn-primary" style="width: 100%;">Solicitar Saque</button>
-                </form>
-            </div>
-        </div>
-    `;
-    document.body.insertAdjacentHTML('beforeend', modalHTML);
+    // Construção segura via DOM (sem insertAdjacentHTML)
+    const modal = criarEl('div', 'modal');
+    modal.id = 'modal-saque-plataforma';
+    modal.style.display = 'flex';
+
+    const content = criarEl('div', 'modal-content');
+
+    const header = criarEl('div', 'modal-header');
+    header.appendChild(criarEl('h3', null, 'Saque da Carteira da Plataforma'));
+    const closeBtn = criarEl('span', 'modal-close', '\u00d7');
+    closeBtn.addEventListener('click', () => fecharModal('modal-saque-plataforma'));
+    header.appendChild(closeBtn);
+
+    const form = document.createElement('form');
+    form.id = 'form-saque-plataforma';
+
+    const grupoValor = criarEl('div', 'form-group');
+    grupoValor.appendChild(criarEl('label', null, 'Valor (R$) *'));
+    const inputValor = document.createElement('input');
+    inputValor.type = 'number';
+    inputValor.id = 'valor-saque-plataforma';
+    inputValor.min = '10';
+    inputValor.step = '0.01';
+    inputValor.required = true;
+    inputValor.placeholder = 'Minimo R$ 10,00';
+    grupoValor.appendChild(inputValor);
+    const smallSaldo = criarEl('small', null, 'Saldo disponivel: ');
+    smallSaldo.style.color = '#7f8c8d';
+    const spanSaldo = criarEl('span', null, 'R$ 0,00');
+    spanSaldo.id = 'saque-plataforma-saldo';
+    smallSaldo.appendChild(spanSaldo);
+    grupoValor.appendChild(smallSaldo);
+
+    const grupoConta = criarEl('div', 'form-group');
+    grupoConta.appendChild(criarEl('label', null, 'Conta Bancaria *'));
+    const inputConta = document.createElement('input');
+    inputConta.type = 'text';
+    inputConta.id = 'conta-saque-plataforma';
+    inputConta.required = true;
+    inputConta.placeholder = 'Banco - Agencia - Conta';
+    grupoConta.appendChild(inputConta);
+
+    const submitBtn = criarEl('button', 'btn btn-primary', 'Solicitar Saque');
+    submitBtn.type = 'submit';
+    submitBtn.style.width = '100%';
+
+    form.appendChild(grupoValor);
+    form.appendChild(grupoConta);
+    form.appendChild(submitBtn);
+
+    content.appendChild(header);
+    content.appendChild(form);
+    modal.appendChild(content);
+    document.body.appendChild(modal);
 
     carregarCarteiraPlataforma();
 
-    document.getElementById('form-saque-plataforma').addEventListener('submit', async (e) => {
+    form.addEventListener('submit', async (e) => {
         e.preventDefault();
         const valor = parseFloat(document.getElementById('valor-saque-plataforma').value);
         const contaBancaria = document.getElementById('conta-saque-plataforma').value;
@@ -222,19 +268,17 @@ function abrirModalSaquePlataforma() {
             showToast('Valor minimo para saque e R$ 10,00', 'error');
             return;
         }
-
         if (!contaBancaria) {
             showToast('Informe a conta bancaria', 'error');
             return;
         }
 
-        const submitBtn = e.target.querySelector('button[type="submit"]');
         const textoOriginal = submitBtn.textContent;
         submitBtn.textContent = 'Processando...';
         submitBtn.disabled = true;
 
         try {
-            const data = await requisicaoApi('/admin/carteira/sacar', {
+            await requisicaoApi('/admin/carteira/sacar', {
                 method: 'POST',
                 body: JSON.stringify({ valor, conta_bancaria: contaBancaria })
             });
@@ -264,13 +308,19 @@ async function carregarAnuncios() {
 function renderizarAnuncios(anuncios) {
     const tbody = document.getElementById('anuncios-tbody');
     if (!tbody) return;
+    tbody.innerHTML = '';
     
     if (anuncios.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="9" style="text-align: center;">Nenhum anuncio encontrado</td></tr>';
+        const tr = document.createElement('tr');
+        const td = criarEl('td', null, 'Nenhum anuncio encontrado');
+        td.colSpan = 9;
+        td.style.textAlign = 'center';
+        tr.appendChild(td);
+        tbody.appendChild(tr);
         return;
     }
     
-    tbody.innerHTML = anuncios.map(a => {
+    anuncios.forEach(a => {
         let statusBadge = '', statusText = '';
         if (a.excluido) { 
             statusBadge = 'badge-inactive'; 
@@ -282,24 +332,48 @@ function renderizarAnuncios(anuncios) {
             statusBadge = 'badge-active'; 
             statusText = 'Ativo'; 
         }
-        return `
-            <tr>
-                <td>${a.id}</td>
-                <td>${escapeHtml(a.ong_nome)}</td>
-                <td>${escapeHtml(a.titulo)}</td>
-                <td><span class="badge badge-info">${a.categoria}</span></td>
-                <td>${a.urgencia === 'alta' ? '<span class="text-danger">Alta</span>' : a.urgencia === 'media' ? '<span class="text-warning">Media</span>' : 'Baixa'}</td>
-                <td><span class="badge ${statusBadge}">${statusText}</span></td>
-                <td>${a.total_advertencias || 0}</td>
-                <td>${new Date(a.data_criacao).toLocaleDateString()}</td>
-                <td>
-                    <button class="btn btn-outline btn-sm" onclick="verAnuncio(${a.id})">Ver</button>
-                    <button class="btn btn-warning btn-sm" onclick="abrirModalAdvertenciaParaId(${a.id}, ${a.ong_id})">Aviso</button>
-                    ${!a.excluido ? `<button class="btn btn-danger btn-sm" onclick="excluirAnuncioPorId(${a.id})">X</button>` : ''}
-                </td>
-            </tr>
-        `;
-    }).join('');
+        
+        const tr = document.createElement('tr');
+        tr.appendChild(criarEl('td', null, String(a.id)));
+        tr.appendChild(criarEl('td', null, a.ong_nome || ''));
+        tr.appendChild(criarEl('td', null, a.titulo || ''));
+        const tdCat = document.createElement('td');
+        tdCat.appendChild(criarEl('span', 'badge badge-info', a.categoria || ''));
+        tr.appendChild(tdCat);
+        
+        const tdUrg = document.createElement('td');
+        if (a.urgencia === 'alta') {
+            tdUrg.appendChild(criarEl('span', 'text-danger', 'Alta'));
+        } else if (a.urgencia === 'media') {
+            tdUrg.appendChild(criarEl('span', 'text-warning', 'Media'));
+        } else {
+            tdUrg.textContent = 'Baixa';
+        }
+        tr.appendChild(tdUrg);
+        
+        const tdStatus = document.createElement('td');
+        tdStatus.appendChild(criarEl('span', `badge ${statusBadge}`, statusText));
+        tr.appendChild(tdStatus);
+        
+        tr.appendChild(criarEl('td', null, String(a.total_advertencias || 0)));
+        tr.appendChild(criarEl('td', null, new Date(a.data_criacao).toLocaleDateString()));
+        
+        const tdAcoes = document.createElement('td');
+        const btnVer = criarEl('button', 'btn btn-outline btn-sm', 'Ver');
+        btnVer.addEventListener('click', () => verAnuncio(a.id));
+        tdAcoes.appendChild(btnVer);
+        const btnAviso = criarEl('button', 'btn btn-warning btn-sm', 'Aviso');
+        btnAviso.addEventListener('click', () => abrirModalAdvertenciaParaId(a.id, a.ong_id));
+        tdAcoes.appendChild(btnAviso);
+        if (!a.excluido) {
+            const btnX = criarEl('button', 'btn btn-danger btn-sm', 'X');
+            btnX.addEventListener('click', () => excluirAnuncioPorId(a.id));
+            tdAcoes.appendChild(btnX);
+        }
+        tr.appendChild(tdAcoes);
+        
+        tbody.appendChild(tr);
+    });
 }
 
 function filtrarAnuncios() {
@@ -321,23 +395,48 @@ async function verAnuncio(id) {
         anuncioAtualId = anuncio.id; 
         ongAtualId = anuncio.ong_id;
         
-        document.getElementById('anuncio-detalhes').innerHTML = `
-            <p><strong>ONG:</strong> ${escapeHtml(anuncio.ong_nome)}</p>
-            <p><strong>Titulo:</strong> ${escapeHtml(anuncio.titulo)}</p>
-            <p><strong>Categoria:</strong> ${anuncio.categoria}</p>
-            <p><strong>Descricao:</strong> ${escapeHtml(anuncio.descricao)}</p>
-            <p><strong>Quantidade Necessaria:</strong> ${anuncio.quantidade_necessaria} itens</p>
-            <p><strong>Recebidos:</strong> ${anuncio.quantidade_recebida || 0} itens</p>
-            <p><strong>Urgencia:</strong> ${anuncio.urgencia}</p>
-        `;
+        const detalhes = document.getElementById('anuncio-detalhes');
+        detalhes.innerHTML = '';
+        const campos = [
+            ['ONG:', anuncio.ong_nome],
+            ['Titulo:', anuncio.titulo],
+            ['Categoria:', anuncio.categoria],
+            ['Descricao:', anuncio.descricao],
+            ['Quantidade Necessaria:', `${anuncio.quantidade_necessaria} itens`],
+            ['Recebidos:', `${anuncio.quantidade_recebida || 0} itens`],
+            ['Urgencia:', anuncio.urgencia]
+        ];
+        campos.forEach(([label, valor]) => {
+            const p = document.createElement('p');
+            const strong = document.createElement('strong');
+            strong.textContent = label + ' ';
+            p.appendChild(strong);
+            p.appendChild(document.createTextNode(valor || ''));
+            detalhes.appendChild(p);
+        });
         
+        const advContainer = document.getElementById('anuncio-advertencias');
+        advContainer.innerHTML = '';
         if (anuncio.advertencias && anuncio.advertencias.length > 0) {
-            document.getElementById('anuncio-advertencias').innerHTML = `
-                <div class="advertencia-list"><strong>Historico de Advertencias:</strong><br>
-                ${anuncio.advertencias.map(adv => `<div class="advertencia-item"><strong>${new Date(adv.data).toLocaleDateString()}</strong> - ${adv.motivo}<br><small>${adv.descricao}</small></div>`).join('')}</div>
-            `;
+            const div = criarEl('div', 'advertencia-list');
+            const strongTitulo = document.createElement('strong');
+            strongTitulo.textContent = 'Historico de Advertencias:';
+            div.appendChild(strongTitulo);
+            div.appendChild(document.createElement('br'));
+            anuncio.advertencias.forEach(adv => {
+                const item = criarEl('div', 'advertencia-item');
+                const strong = document.createElement('strong');
+                strong.textContent = new Date(adv.data).toLocaleDateString();
+                item.appendChild(strong);
+                item.appendChild(document.createTextNode(' - ' + (adv.motivo || '')));
+                item.appendChild(document.createElement('br'));
+                const small = criarEl('small', null, adv.descricao || '');
+                item.appendChild(small);
+                div.appendChild(item);
+            });
+            advContainer.appendChild(div);
         } else {
-            document.getElementById('anuncio-advertencias').innerHTML = '<p class="text-muted">Nenhuma advertencia registrada.</p>';
+            advContainer.appendChild(criarEl('p', 'text-muted', 'Nenhuma advertencia registrada.'));
         }
         abrirModal('modal-anuncio');
     } catch (error) {
@@ -390,13 +489,19 @@ async function carregarOngs() {
 function renderizarOngs(ongs) {
     const tbody = document.getElementById('ongs-tbody');
     if (!tbody) return;
+    tbody.innerHTML = '';
     
     if (ongs.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="11" style="text-align: center;">Nenhuma ONG encontrada</td></tr>';
+        const tr = document.createElement('tr');
+        const td = criarEl('td', null, 'Nenhuma ONG encontrada');
+        td.colSpan = 11;
+        td.style.textAlign = 'center';
+        tr.appendChild(td);
+        tbody.appendChild(tr);
         return;
     }
     
-    tbody.innerHTML = ongs.map(o => {
+    ongs.forEach(o => {
         const estrelas = '★'.repeat(Math.round(o.media_avaliacao || 0)) + '☆'.repeat(5 - Math.round(o.media_avaliacao || 0));
         const statusMap = {
             'verificado': 'badge-active',
@@ -405,27 +510,44 @@ function renderizarOngs(ongs) {
             'bloqueado': 'badge-danger'
         };
         const statusClass = statusMap[o.status] || 'badge-pending';
-        return `
-            <tr>
-                <td>${o.id}</td>
-                <td>${escapeHtml(o.nome)}</td>
-                <td>${o.cnpj || '-'}</td>
-                <td>${o.email}</td>
-                <td>${o.cidade || '-'}</td>
-                <td><span class="badge ${statusClass}">${o.status}</span></td>
-                <td>${o.total_advertencias || 0}</td>
-                <td>${estrelas} (${o.media_avaliacao || 0})</td>
-                <td>R$ ${(o.saldo_carteira || 0).toFixed(2)}</td>
-                <td>${new Date(o.data_cadastro).toLocaleDateString()}</td>
-                <td>
-                    <button class="btn btn-outline btn-sm" onclick="verOng(${o.id})">Ver</button>
-                    ${o.status !== 'bloqueado' ? `<button class="btn btn-danger btn-sm" onclick="bloquearOngPorId(${o.id})">Bloquear</button>` : ''}
-                    ${o.status === 'bloqueado' ? `<button class="btn btn-success btn-sm" onclick="desbloquearOng(${o.id})">Desbloquear</button>` : ''}
-                    ${o.status === 'pendente_verificacao' ? `<button class="btn btn-primary btn-sm" onclick="verificarOng(${o.id})">Verificar</button>` : ''}
-                </td>
-            </tr>
-        `;
-    }).join('');
+        
+        const tr = document.createElement('tr');
+        tr.appendChild(criarEl('td', null, String(o.id)));
+        tr.appendChild(criarEl('td', null, o.nome || ''));
+        tr.appendChild(criarEl('td', null, o.cnpj || '-'));
+        tr.appendChild(criarEl('td', null, o.email || ''));
+        tr.appendChild(criarEl('td', null, o.cidade || '-'));
+        const tdStatus = document.createElement('td');
+        tdStatus.appendChild(criarEl('span', `badge ${statusClass}`, o.status || ''));
+        tr.appendChild(tdStatus);
+        tr.appendChild(criarEl('td', null, String(o.total_advertencias || 0)));
+        tr.appendChild(criarEl('td', null, `${estrelas} (${o.media_avaliacao || 0})`));
+        tr.appendChild(criarEl('td', null, `R$ ${(o.saldo_carteira || 0).toFixed(2)}`));
+        tr.appendChild(criarEl('td', null, new Date(o.data_cadastro).toLocaleDateString()));
+        
+        const tdAcoes = document.createElement('td');
+        const btnVer = criarEl('button', 'btn btn-outline btn-sm', 'Ver');
+        btnVer.addEventListener('click', () => verOng(o.id));
+        tdAcoes.appendChild(btnVer);
+        if (o.status !== 'bloqueado') {
+            const btnBloq = criarEl('button', 'btn btn-danger btn-sm', 'Bloquear');
+            btnBloq.addEventListener('click', () => bloquearOngPorId(o.id));
+            tdAcoes.appendChild(btnBloq);
+        }
+        if (o.status === 'bloqueado') {
+            const btnDesb = criarEl('button', 'btn btn-success btn-sm', 'Desbloquear');
+            btnDesbl.addEventListener('click', () => desbloquearOng(o.id));
+            tdAcoes.appendChild(btnDesb);
+        }
+        if (o.status === 'pendente_verificacao') {
+            const btnVerif = criarEl('button', 'btn btn-primary btn-sm', 'Verificar');
+            btnVerif.addEventListener('click', () => verificarOng(o.id));
+            tdAcoes.appendChild(btnVerif);
+        }
+        tr.appendChild(tdAcoes);
+        
+        tbody.appendChild(tr);
+    });
 }
 
 function filtrarOngs() {
@@ -439,18 +561,28 @@ async function verOng(id) {
         const ong = await requisicaoApi(`/admin/ongs/${id}`);
         const estrelas = '★'.repeat(Math.round(ong.media_avaliacao || 0)) + '☆'.repeat(5 - Math.round(ong.media_avaliacao || 0));
         
-        document.getElementById('ong-detalhes').innerHTML = `
-            <p><strong>Nome:</strong> ${escapeHtml(ong.nome)}</p>
-            <p><strong>CNPJ:</strong> ${ong.cnpj || '-'}</p>
-            <p><strong>Email:</strong> ${ong.email}</p>
-            <p><strong>Telefone:</strong> ${ong.telefone || '-'}</p>
-            <p><strong>Endereco:</strong> ${ong.endereco || '-'}</p>
-            <p><strong>Cidade:</strong> ${ong.cidade || '-'}</p>
-            <p><strong>Avaliacao:</strong> ${estrelas} (${ong.media_avaliacao || 0} de 5)</p>
-            <p><strong>Saldo:</strong> R$ ${(ong.saldo_carteira || 0).toFixed(2)}</p>
-            <p><strong>Status:</strong> <span class="badge ${ong.status === 'verificado' ? 'badge-active' : 'badge-pending'}">${ong.status}</span></p>
-            <p><strong>Total de Advertencias:</strong> ${ong.total_advertencias || 0}</p>
-        `;
+        const detalhes = document.getElementById('ong-detalhes');
+        detalhes.innerHTML = '';
+        const campos = [
+            ['Nome:', ong.nome],
+            ['CNPJ:', ong.cnpj || '-'],
+            ['Email:', ong.email],
+            ['Telefone:', ong.telefone || '-'],
+            ['Endereco:', ong.endereco || '-'],
+            ['Cidade:', ong.cidade || '-'],
+            ['Avaliacao:', `${estrelas} (${ong.media_avaliacao || 0} de 5)`],
+            ['Saldo:', `R$ ${(ong.saldo_carteira || 0).toFixed(2)}`],
+            ['Status:', ong.status],
+            ['Total de Advertencias:', String(ong.total_advertencias || 0)]
+        ];
+        campos.forEach(([label, valor]) => {
+            const p = document.createElement('p');
+            const strong = document.createElement('strong');
+            strong.textContent = label + ' ';
+            p.appendChild(strong);
+            p.appendChild(document.createTextNode(String(valor || '')));
+            detalhes.appendChild(p);
+        });
         
         const btnBloquear = document.getElementById('btn-bloquear-ong');
         if (ong.status === 'bloqueado') {
@@ -530,36 +662,51 @@ async function carregarDoadores() {
 function renderizarDoadores(doadores) {
     const tbody = document.getElementById('doadores-tbody');
     if (!tbody) return;
+    tbody.innerHTML = '';
     
     if (doadores.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="10" style="text-align: center;">Nenhum doador encontrado</td></tr>';
+        const tr = document.createElement('tr');
+        const td = criarEl('td', null, 'Nenhum doador encontrado');
+        td.colSpan = 10;
+        td.style.textAlign = 'center';
+        tr.appendChild(td);
+        tbody.appendChild(tr);
         return;
     }
     
-    tbody.innerHTML = doadores.map(d => {
+    doadores.forEach(d => {
         const conquistas = d.conquistas || [];
         const iconesConquistas = conquistas.map(c => {
             const icones = { 'primeira_doacao': '1', 'doador_frequente': '2', 'doador_master': '3', '100_pontos': '4', '500_pontos': '5', '1000_pontos': '6' };
             return icones[c] || '*';
         }).join(' ');
-        return `
-            <tr>
-                <td>${d.id}</td>
-                <td>${escapeHtml(d.nome)}</td>
-                <td>${d.email}</td>
-                <td>${d.telefone || '-'}</td>
-                <td>${d.total_doacoes || 0}</td>
-                <td>${d.pontuacao || 0}</td>
-                <td>${iconesConquistas || '-'}</td>
-                <td><span class="badge ${d.status === 'ativo' ? 'badge-active' : 'badge-inactive'}">${d.status}</span></td>
-                <td>${new Date(d.data_cadastro).toLocaleDateString()}</td>
-                <td>
-                    <button class="btn btn-outline btn-sm" onclick="verDoador(${d.id})">Ver</button>
-                    ${d.status !== 'bloqueado' ? `<button class="btn btn-danger btn-sm" onclick="bloquearDoadorPorId(${d.id})">Bloquear</button>` : ''}
-                </td>
-            </tr>
-        `;
-    }).join('');
+        
+        const tr = document.createElement('tr');
+        tr.appendChild(criarEl('td', null, String(d.id)));
+        tr.appendChild(criarEl('td', null, d.nome || ''));
+        tr.appendChild(criarEl('td', null, d.email || ''));
+        tr.appendChild(criarEl('td', null, d.telefone || '-'));
+        tr.appendChild(criarEl('td', null, String(d.total_doacoes || 0)));
+        tr.appendChild(criarEl('td', null, String(d.pontuacao || 0)));
+        tr.appendChild(criarEl('td', null, iconesConquistas || '-'));
+        const tdStatus = document.createElement('td');
+        tdStatus.appendChild(criarEl('span', `badge ${d.status === 'ativo' ? 'badge-active' : 'badge-inactive'}`, d.status || ''));
+        tr.appendChild(tdStatus);
+        tr.appendChild(criarEl('td', null, new Date(d.data_cadastro).toLocaleDateString()));
+        
+        const tdAcoes = document.createElement('td');
+        const btnVer = criarEl('button', 'btn btn-outline btn-sm', 'Ver');
+        btnVer.addEventListener('click', () => verDoador(d.id));
+        tdAcoes.appendChild(btnVer);
+        if (d.status !== 'bloqueado') {
+            const btnBloq = criarEl('button', 'btn btn-danger btn-sm', 'Bloquear');
+            btnBloq.addEventListener('click', () => bloquearDoadorPorId(d.id));
+            tdAcoes.appendChild(btnBloq);
+        }
+        tr.appendChild(tdAcoes);
+        
+        tbody.appendChild(tr);
+    });
 }
 
 function filtrarDoadores() {
@@ -602,9 +749,21 @@ async function bloquearDoadorPorId(id) {
 async function carregarDoacoes() {
     try { 
         const data = await requisicaoApi('/admin/doacoes'); 
-        document.getElementById('doacoes-tbody').innerHTML = (data.doacoes || []).map(d => 
-            `<tr><td>${new Date(d.data).toLocaleString()}</td><td>${escapeHtml(d.doador_nome)}</td><td>${escapeHtml(d.ong_nome)}</td><td>${escapeHtml(d.item)}</td><td>${d.quantidade}</td><td><span class="badge ${d.status === 'confirmada' ? 'badge-active' : 'badge-pending'}">${d.status}</span></td></tr>`
-        ).join('');
+        const tbody = document.getElementById('doacoes-tbody');
+        tbody.innerHTML = '';
+        const doacoes = data.doacoes || [];
+        doacoes.forEach(d => {
+            const tr = document.createElement('tr');
+            tr.appendChild(criarEl('td', null, new Date(d.data).toLocaleString()));
+            tr.appendChild(criarEl('td', null, d.doador_nome || ''));
+            tr.appendChild(criarEl('td', null, d.ong_nome || ''));
+            tr.appendChild(criarEl('td', null, d.item || ''));
+            tr.appendChild(criarEl('td', null, String(d.quantidade)));
+            const tdStatus = document.createElement('td');
+            tdStatus.appendChild(criarEl('span', `badge ${d.status === 'confirmada' ? 'badge-active' : 'badge-pending'}`, d.status || ''));
+            tr.appendChild(tdStatus);
+            tbody.appendChild(tr);
+        });
     } catch(e) { 
         console.warn('Erro ao carregar doacoes');
         showToast('Erro ao carregar doacoes', 'error'); 
@@ -638,31 +797,44 @@ function renderizarDoacoesFinanceiras(doacoes) {
     
     const tbody = document.getElementById('financeiro-tbody');
     if (!tbody) return;
+    tbody.innerHTML = '';
     
     if (filtradas.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="11" style="text-align: center;">Nenhuma doacao financeira encontrada</td></tr>';
+        const tr = document.createElement('tr');
+        const td = criarEl('td', null, 'Nenhuma doacao financeira encontrada');
+        td.colSpan = 11;
+        td.style.textAlign = 'center';
+        tr.appendChild(td);
+        tbody.appendChild(tr);
         return;
     }
     
-    tbody.innerHTML = filtradas.map(d => {
+    filtradas.forEach(d => {
         const statusMap = { 'confirmado': 'badge-success', 'pendente': 'badge-pending', 'cancelado': 'badge-danger' };
         const statusText = { 'confirmado': 'Confirmado', 'pendente': 'Pendente', 'cancelado': 'Cancelado' };
-        return `
-            <tr>
-                <td>${d.id}</td>
-                <td><code>${d.transacao_id}</code></td>
-                <td>${escapeHtml(d.doador_nome)}</td>
-                <td>${escapeHtml(d.ong_nome)}</td>
-                <td><strong>R$ ${d.valor.toFixed(2)}</strong></td>
-                <td>R$ ${(d.taxa_servico || 0).toFixed(2)}</td>
-                <td>R$ ${(d.valor_liquido || d.valor || 0).toFixed(2)}</td>
-                <td><span class="badge badge-info">${d.metodo_pagamento}</span></td>
-                <td>${d.recorrente ? 'Sim' : 'Nao'}</td>
-                <td><span class="badge ${statusMap[d.status] || 'badge-pending'}">${statusText[d.status] || d.status}</span></td>
-                <td>${new Date(d.data_criacao).toLocaleString()}</td>
-            </tr>
-        `;
-    }).join('');
+        
+        const tr = document.createElement('tr');
+        tr.appendChild(criarEl('td', null, String(d.id)));
+        const tdTrans = document.createElement('td');
+        tdTrans.appendChild(criarEl('code', null, d.transacao_id || ''));
+        tr.appendChild(tdTrans);
+        tr.appendChild(criarEl('td', null, d.doador_nome || ''));
+        tr.appendChild(criarEl('td', null, d.ong_nome || ''));
+        const tdValor = document.createElement('td');
+        tdValor.appendChild(criarEl('strong', null, `R$ ${d.valor.toFixed(2)}`));
+        tr.appendChild(tdValor);
+        tr.appendChild(criarEl('td', null, `R$ ${(d.taxa_servico || 0).toFixed(2)}`));
+        tr.appendChild(criarEl('td', null, `R$ ${(d.valor_liquido || d.valor || 0).toFixed(2)}`));
+        const tdMetodo = document.createElement('td');
+        tdMetodo.appendChild(criarEl('span', 'badge badge-info', d.metodo_pagamento || ''));
+        tr.appendChild(tdMetodo);
+        tr.appendChild(criarEl('td', null, d.recorrente ? 'Sim' : 'Nao'));
+        const tdStatus = document.createElement('td');
+        tdStatus.appendChild(criarEl('span', `badge ${statusMap[d.status] || 'badge-pending'}`, statusText[d.status] || d.status || ''));
+        tr.appendChild(tdStatus);
+        tr.appendChild(criarEl('td', null, new Date(d.data_criacao).toLocaleString()));
+        tbody.appendChild(tr);
+    });
 }
 
 async function gerarRelatorioFinanceiro() {
@@ -675,20 +847,43 @@ async function gerarRelatorioFinanceiro() {
         
         const modalContent = document.getElementById('relatorio-financeiro-conteudo');
         if (modalContent) {
-            modalContent.innerHTML = `
-                <div style="padding: 1rem;">
-                    <h4>Relatorio Financeiro</h4>
-                    <p><strong>Gerado em:</strong> ${new Date(relatorio.data_geracao).toLocaleString()}</p>
-                    <hr>
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
-                        <div class="stat-card"><h3>Total Doacoes</h3><div class="stat-value">${relatorio.total_doacoes_financeiras || 0}</div></div>
-                        <div class="stat-card"><h3>Valor Total</h3><div class="stat-value">R$ ${(relatorio.valor_total || 0).toFixed(2)}</div></div>
-                        <div class="stat-card"><h3>Valor Medio</h3><div class="stat-value">R$ ${(relatorio.valor_medio || 0).toFixed(2)}</div></div>
-                        <div class="stat-card"><h3>Taxas Arrecadadas</h3><div class="stat-value">R$ ${(relatorio.total_taxas || 0).toFixed(2)}</div></div>
-                    </div>
-                    <button class="btn btn-primary" onclick="fecharModal('modal-relatorio-financeiro')" style="margin-top: 1rem;">Fechar</button>
-                </div>
-            `;
+            modalContent.innerHTML = '';
+            const wrapper = criarEl('div', null, '');
+            wrapper.style.padding = '1rem';
+            wrapper.appendChild(criarEl('h4', null, 'Relatorio Financeiro'));
+            const pData = document.createElement('p');
+            const strongData = document.createElement('strong');
+            strongData.textContent = 'Gerado em: ';
+            pData.appendChild(strongData);
+            pData.appendChild(document.createTextNode(new Date(relatorio.data_geracao).toLocaleString()));
+            wrapper.appendChild(pData);
+            wrapper.appendChild(document.createElement('hr'));
+            
+            const grid = criarEl('div', null, '');
+            grid.style.display = 'grid';
+            grid.style.gridTemplateColumns = '1fr 1fr';
+            grid.style.gap = '1rem';
+            
+            const stats = [
+                ['Total Doacoes', relatorio.total_doacoes_financeiras || 0],
+                ['Valor Total', `R$ ${(relatorio.valor_total || 0).toFixed(2)}`],
+                ['Valor Medio', `R$ ${(relatorio.valor_medio || 0).toFixed(2)}`],
+                ['Taxas Arrecadadas', `R$ ${(relatorio.total_taxas || 0).toFixed(2)}`]
+            ];
+            stats.forEach(([label, valor]) => {
+                const card = criarEl('div', 'stat-card');
+                card.appendChild(criarEl('h3', null, label));
+                card.appendChild(criarEl('div', 'stat-value', String(valor)));
+                grid.appendChild(card);
+            });
+            wrapper.appendChild(grid);
+            
+            const btnFechar = criarEl('button', 'btn btn-primary', 'Fechar');
+            btnFechar.style.marginTop = '1rem';
+            btnFechar.addEventListener('click', () => fecharModal('modal-relatorio-financeiro'));
+            wrapper.appendChild(btnFechar);
+            
+            modalContent.appendChild(wrapper);
         }
         abrirModal('modal-relatorio-financeiro');
     } catch(e) { 
@@ -703,22 +898,30 @@ async function carregarCarteiras() {
         const ongs = data.ongs || [];
         const tbody = document.getElementById('carteiras-tbody');
         if (!tbody) return;
+        tbody.innerHTML = '';
         
         const ongsComSaldo = ongs.filter(o => (o.saldo_carteira || 0) > 0);
         if (ongsComSaldo.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="5" style="text-align: center;">Nenhuma ONG com saldo</td></tr>';
+            const tr = document.createElement('tr');
+            const td = criarEl('td', null, 'Nenhuma ONG com saldo');
+            td.colSpan = 5;
+            td.style.textAlign = 'center';
+            tr.appendChild(td);
+            tbody.appendChild(tr);
             return;
         }
         
-        tbody.innerHTML = ongsComSaldo.map(o => `
-            <tr>
-                <td>${escapeHtml(o.nome)}</td>
-                <td><strong>R$ ${(o.saldo_carteira || 0).toFixed(2)}</strong></td>
-                <td>R$ ${(o.total_recebido || 0).toFixed(2)}</td>
-                <td>R$ ${(o.total_sacado || 0).toFixed(2)}</td>
-                <td>${new Date(o.data_atualizacao).toLocaleString()}</td>
-            </tr>
-        `).join('');
+        ongsComSaldo.forEach(o => {
+            const tr = document.createElement('tr');
+            tr.appendChild(criarEl('td', null, o.nome || ''));
+            const tdSaldo = document.createElement('td');
+            tdSaldo.appendChild(criarEl('strong', null, `R$ ${(o.saldo_carteira || 0).toFixed(2)}`));
+            tr.appendChild(tdSaldo);
+            tr.appendChild(criarEl('td', null, `R$ ${(o.total_recebido || 0).toFixed(2)}`));
+            tr.appendChild(criarEl('td', null, `R$ ${(o.total_sacado || 0).toFixed(2)}`));
+            tr.appendChild(criarEl('td', null, new Date(o.data_atualizacao).toLocaleString()));
+            tbody.appendChild(tr);
+        });
     } catch(e) { 
         console.warn('Erro ao carregar carteiras');
         showToast('Erro ao carregar carteiras', 'error'); 
@@ -760,34 +963,54 @@ async function carregarComunicacoesAdmin() {
 function renderizarComunicacoes(comunicacoes) {
     const tbody = document.getElementById('comunicacoes-tbody');
     if (!tbody) return;
+    tbody.innerHTML = '';
     
     if (comunicacoes.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="7" style="text-align: center;">Nenhuma comunicacao enviada</td></tr>';
+        const tr = document.createElement('tr');
+        const td = criarEl('td', null, 'Nenhuma comunicacao enviada');
+        td.colSpan = 7;
+        td.style.textAlign = 'center';
+        tr.appendChild(td);
+        tbody.appendChild(tr);
         return;
     }
     
-    tbody.innerHTML = comunicacoes.map(c => {
-        const prioridadeLabels = { 'normal': '<span class="badge badge-active">Normal</span>', 'alta': '<span class="badge badge-warning">Alta</span>', 'urgente': '<span class="badge badge-danger">Urgente</span>' };
+    comunicacoes.forEach(c => {
         const tipoLabels = { 'todos': 'Todos', 'doadores': 'Doadores', 'ongs': 'ONGs', 'especifico': 'Especifico' };
         let destinatario = tipoLabels[c.tipo] || c.tipo;
         if (c.tipo === 'especifico' && c.destinatario_nome) destinatario += `: ${c.destinatario_nome} (ID: ${c.destinatario_id})`;
-        const statusLido = c.lida ? 'Lida' : 'Nao lida';
-        const statusClass = c.lida ? 'badge-active' : 'badge-pending';
-        return `
-            <tr>
-                <td>${new Date(c.data_envio).toLocaleString()}</td>
-                <td><strong>${escapeHtml(c.titulo)}</strong></td>
-                <td><span class="badge badge-info">${tipoLabels[c.tipo] || c.tipo}</span></td>
-                <td>${escapeHtml(destinatario)}</td>
-                <td>${prioridadeLabels[c.prioridade] || c.prioridade}</td>
-                <td><span class="badge ${statusClass}">${statusLido}</span></td>
-                <td>
-                    <button class="btn btn-outline btn-sm" onclick="verComunicacao(${c.id})">Ver</button>
-                    <button class="btn btn-danger btn-sm" onclick="deletarComunicacao(${c.id})">X</button>
-                </td>
-            </tr>
-        `;
-    }).join('');
+        
+        const tr = document.createElement('tr');
+        tr.appendChild(criarEl('td', null, new Date(c.data_envio).toLocaleString()));
+        const tdTitulo = document.createElement('td');
+        tdTitulo.appendChild(criarEl('strong', null, c.titulo || ''));
+        tr.appendChild(tdTitulo);
+        const tdTipo = document.createElement('td');
+        tdTipo.appendChild(criarEl('span', 'badge badge-info', tipoLabels[c.tipo] || c.tipo));
+        tr.appendChild(tdTipo);
+        tr.appendChild(criarEl('td', null, destinatario));
+        
+        const tdPrior = document.createElement('td');
+        const prioridadeLabels = { 'normal': 'badge-active', 'alta': 'badge-warning', 'urgente': 'badge-danger' };
+        const prioridadeText = { 'normal': 'Normal', 'alta': 'Alta', 'urgente': 'Urgente' };
+        tdPrior.appendChild(criarEl('span', `badge ${prioridadeLabels[c.prioridade] || 'badge-active'}`, prioridadeText[c.prioridade] || c.prioridade || ''));
+        tr.appendChild(tdPrior);
+        
+        const tdStatus = document.createElement('td');
+        tdStatus.appendChild(criarEl('span', `badge ${c.lida ? 'badge-active' : 'badge-pending'}`, c.lida ? 'Lida' : 'Nao lida'));
+        tr.appendChild(tdStatus);
+        
+        const tdAcoes = document.createElement('td');
+        const btnVer = criarEl('button', 'btn btn-outline btn-sm', 'Ver');
+        btnVer.addEventListener('click', () => verComunicacao(c.id));
+        tdAcoes.appendChild(btnVer);
+        const btnDel = criarEl('button', 'btn btn-danger btn-sm', 'X');
+        btnDel.addEventListener('click', () => deletarComunicacao(c.id));
+        tdAcoes.appendChild(btnDel);
+        tr.appendChild(tdAcoes);
+        
+        tbody.appendChild(tr);
+    });
 }
 
 async function verComunicacao(id) {
@@ -798,18 +1021,53 @@ async function verComunicacao(id) {
         let destinatario = tipoLabels[comunicacao.tipo] || comunicacao.tipo;
         if (comunicacao.tipo === 'especifico' && comunicacao.destinatario_nome) destinatario += `: ${comunicacao.destinatario_nome} (ID: ${comunicacao.destinatario_id})`;
         
-        document.getElementById('comunicacao-detalhes').innerHTML = `
-            <div style="border-left: 4px solid ${prioridadeColors[comunicacao.prioridade] || '#27ae60'}; padding-left: 1rem;">
-                <p><strong>Titulo:</strong> ${escapeHtml(comunicacao.titulo)}</p>
-                <p><strong>Enviado por:</strong> ${comunicacao.admin_email}</p>
-                <p><strong>Data:</strong> ${new Date(comunicacao.data_envio).toLocaleString()}</p>
-                <p><strong>Destinatarios:</strong> ${escapeHtml(destinatario)}</p>
-                <p><strong>Prioridade:</strong> <span style="color: ${prioridadeColors[comunicacao.prioridade] || '#27ae60'}; font-weight: bold;">${comunicacao.prioridade.toUpperCase()}</span></p>
-                <hr style="margin: 1rem 0;">
-                <p><strong>Mensagem:</strong></p>
-                <div style="background: #f8f9fa; padding: 1rem; border-radius: 5px; white-space: pre-wrap;">${escapeHtml(comunicacao.mensagem)}</div>
-            </div>
-        `;
+        const detalhes = document.getElementById('comunicacao-detalhes');
+        detalhes.innerHTML = '';
+        const wrapper = criarEl('div', null, '');
+        wrapper.style.borderLeft = `4px solid ${prioridadeColors[comunicacao.prioridade] || '#27ae60'}`;
+        wrapper.style.paddingLeft = '1rem';
+        
+        const campos = [
+            ['Titulo:', comunicacao.titulo],
+            ['Enviado por:', comunicacao.admin_email],
+            ['Data:', new Date(comunicacao.data_envio).toLocaleString()],
+            ['Destinatarios:', destinatario]
+        ];
+        campos.forEach(([label, valor]) => {
+            const p = document.createElement('p');
+            const strong = document.createElement('strong');
+            strong.textContent = label + ' ';
+            p.appendChild(strong);
+            p.appendChild(document.createTextNode(String(valor || '')));
+            wrapper.appendChild(p);
+        });
+        
+        const pPrior = document.createElement('p');
+        const strongPrior = document.createElement('strong');
+        strongPrior.textContent = 'Prioridade: ';
+        pPrior.appendChild(strongPrior);
+        const spanPrior = criarEl('span', null, (comunicacao.prioridade || '').toUpperCase());
+        spanPrior.style.color = prioridadeColors[comunicacao.prioridade] || '#27ae60';
+        spanPrior.style.fontWeight = 'bold';
+        pPrior.appendChild(spanPrior);
+        wrapper.appendChild(pPrior);
+        
+        wrapper.appendChild(document.createElement('hr'));
+        
+        const pMsgTitulo = document.createElement('p');
+        const strongMsg = document.createElement('strong');
+        strongMsg.textContent = 'Mensagem:';
+        pMsgTitulo.appendChild(strongMsg);
+        wrapper.appendChild(pMsgTitulo);
+        
+        const msgDiv = criarEl('div', null, comunicacao.mensagem || '');
+        msgDiv.style.background = '#f8f9fa';
+        msgDiv.style.padding = '1rem';
+        msgDiv.style.borderRadius = '5px';
+        msgDiv.style.whiteSpace = 'pre-wrap';
+        wrapper.appendChild(msgDiv);
+        
+        detalhes.appendChild(wrapper);
         abrirModal('modal-ver-comunicacao');
     }
 }
@@ -834,25 +1092,48 @@ async function carregarFeedbacksAdmin() {
         const feedbacks = data.feedbacks || [];
         const tbody = document.getElementById('feedback-admin-tbody');
         if (!tbody) return;
+        tbody.innerHTML = '';
         
         if (feedbacks.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="6" style="text-align: center;">Nenhum feedback encontrado</td></tr>';
+            const tr = document.createElement('tr');
+            const td = criarEl('td', null, 'Nenhum feedback encontrado');
+            td.colSpan = 6;
+            td.style.textAlign = 'center';
+            tr.appendChild(td);
+            tbody.appendChild(tr);
             return;
         }
         
-        tbody.innerHTML = feedbacks.map(fb => `
-            <tr>
-                <td>${new Date(fb.data).toLocaleString()}</td>
-                <td>${escapeHtml(fb.user_nome)}<br><small>${fb.user_email}</small></td>
-                <td><span class="badge badge-info">${fb.tipo}</span></td>
-                <td>${escapeHtml(fb.mensagem.substring(0, 80))}${fb.mensagem.length > 80 ? '...' : ''}</td>
-                <td><span class="badge ${fb.status === 'respondido' ? 'badge-active' : 'badge-pending'}">${fb.status}</span></td>
-                <td>
-                    <button class="btn btn-outline btn-sm" onclick="verFeedback(${fb.id})">Ver</button>
-                    ${fb.status !== 'respondido' ? `<button class="btn btn-primary btn-sm" onclick="abrirResponderFeedback(${fb.id})">Responder</button>` : ''}
-                </td>
-            </tr>
-        `).join('');
+        feedbacks.forEach(fb => {
+            const tr = document.createElement('tr');
+            tr.appendChild(criarEl('td', null, new Date(fb.data).toLocaleString()));
+            const tdUser = document.createElement('td');
+            tdUser.appendChild(document.createTextNode(fb.user_nome || ''));
+            tdUser.appendChild(document.createElement('br'));
+            const small = criarEl('small', null, fb.user_email || '');
+            tdUser.appendChild(small);
+            tr.appendChild(tdUser);
+            const tdTipo = document.createElement('td');
+            tdTipo.appendChild(criarEl('span', 'badge badge-info', fb.tipo || ''));
+            tr.appendChild(tdTipo);
+            const mensagem = (fb.mensagem || '').substring(0, 80);
+            tr.appendChild(criarEl('td', null, mensagem + (fb.mensagem && fb.mensagem.length > 80 ? '...' : '')));
+            const tdStatus = document.createElement('td');
+            tdStatus.appendChild(criarEl('span', `badge ${fb.status === 'respondido' ? 'badge-active' : 'badge-pending'}`, fb.status || ''));
+            tr.appendChild(tdStatus);
+            
+            const tdAcoes = document.createElement('td');
+            const btnVer = criarEl('button', 'btn btn-outline btn-sm', 'Ver');
+            btnVer.addEventListener('click', () => verFeedback(fb.id));
+            tdAcoes.appendChild(btnVer);
+            if (fb.status !== 'respondido') {
+                const btnResp = criarEl('button', 'btn btn-primary btn-sm', 'Responder');
+                btnResp.addEventListener('click', () => abrirResponderFeedback(fb.id));
+                tdAcoes.appendChild(btnResp);
+            }
+            tr.appendChild(tdAcoes);
+            tbody.appendChild(tr);
+        });
     } catch(e) { 
         console.warn('Erro ao carregar feedbacks');
         showToast('Erro ao carregar feedbacks', 'error'); 
@@ -864,15 +1145,50 @@ async function verFeedback(id) {
         const data = await requisicaoApi('/admin/feedback');
         const feedback = data.feedbacks?.find(f => f.id == id);
         if (feedback) {
-            document.getElementById('feedback-detalhes').innerHTML = `
-                <p><strong>Usuario:</strong> ${escapeHtml(feedback.user_nome)}</p>
-                <p><strong>Email:</strong> ${feedback.user_email}</p>
-                <p><strong>Tipo:</strong> ${feedback.tipo}</p>
-                <p><strong>Data:</strong> ${new Date(feedback.data).toLocaleString()}</p>
-                <p><strong>Mensagem:</strong></p>
-                <p style="background: #f8f9fa; padding: 0.8rem; border-radius: 5px;">${escapeHtml(feedback.mensagem)}</p>
-                ${feedback.resposta ? `<p><strong>Resposta:</strong></p><p style="background: #e8f5e9; padding: 0.8rem; border-radius: 5px;">${escapeHtml(feedback.resposta)}</p>` : ''}
-            `;
+            const detalhes = document.getElementById('feedback-detalhes');
+            detalhes.innerHTML = '';
+            
+            const campos = [
+                ['Usuario:', feedback.user_nome],
+                ['Email:', feedback.user_email],
+                ['Tipo:', feedback.tipo],
+                ['Data:', new Date(feedback.data).toLocaleString()]
+            ];
+            campos.forEach(([label, valor]) => {
+                const p = document.createElement('p');
+                const strong = document.createElement('strong');
+                strong.textContent = label + ' ';
+                p.appendChild(strong);
+                p.appendChild(document.createTextNode(String(valor || '')));
+                detalhes.appendChild(p);
+            });
+            
+            const pMsg = document.createElement('p');
+            const strongMsg = document.createElement('strong');
+            strongMsg.textContent = 'Mensagem:';
+            pMsg.appendChild(strongMsg);
+            detalhes.appendChild(pMsg);
+            
+            const msgDiv = criarEl('p', null, feedback.mensagem || '');
+            msgDiv.style.background = '#f8f9fa';
+            msgDiv.style.padding = '0.8rem';
+            msgDiv.style.borderRadius = '5px';
+            detalhes.appendChild(msgDiv);
+            
+            if (feedback.resposta) {
+                const pResp = document.createElement('p');
+                const strongResp = document.createElement('strong');
+                strongResp.textContent = 'Resposta:';
+                pResp.appendChild(strongResp);
+                detalhes.appendChild(pResp);
+                
+                const respDiv = criarEl('p', null, feedback.resposta);
+                respDiv.style.background = '#e8f5e9';
+                respDiv.style.padding = '0.8rem';
+                respDiv.style.borderRadius = '5px';
+                detalhes.appendChild(respDiv);
+            }
+            
             document.getElementById('feedback-id').value = feedback.id;
             document.getElementById('feedback-resposta').value = '';
             abrirModal('modal-responder-feedback');
@@ -885,7 +1201,9 @@ async function verFeedback(id) {
 function abrirResponderFeedback(id) {
     document.getElementById('feedback-id').value = id;
     document.getElementById('feedback-resposta').value = '';
-    document.getElementById('feedback-detalhes').innerHTML = '<p>Carregando...</p>';
+    const detalhes = document.getElementById('feedback-detalhes');
+    detalhes.innerHTML = '';
+    detalhes.appendChild(criarEl('p', null, 'Carregando...'));
     verFeedback(id);
 }
 
@@ -897,29 +1215,49 @@ async function carregarSuportesAdmin() {
         const suportes = data.suportes || [];
         const tbody = document.getElementById('suporte-admin-tbody');
         if (!tbody) return;
+        tbody.innerHTML = '';
         
         if (suportes.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="6" style="text-align: center;">Nenhuma solicitacao encontrada</td></tr>';
+            const tr = document.createElement('tr');
+            const td = criarEl('td', null, 'Nenhuma solicitacao encontrada');
+            td.colSpan = 6;
+            td.style.textAlign = 'center';
+            tr.appendChild(td);
+            tbody.appendChild(tr);
             return;
         }
         
-        tbody.innerHTML = suportes.map(sp => {
+        suportes.forEach(sp => {
             const statusMap = { 'aberto': 'badge-pending', 'em_andamento': 'badge-warning', 'resolvido': 'badge-active', 'fechado': 'badge-inactive' };
             const statusClass = statusMap[sp.status] || 'badge-pending';
-            return `
-                <tr>
-                    <td>${new Date(sp.data).toLocaleString()}</td>
-                    <td>${escapeHtml(sp.user_nome)}<br><small>${sp.user_email}</small></td>
-                    <td><span class="badge badge-info">${sp.categoria}</span></td>
-                    <td>${escapeHtml(sp.assunto)}</td>
-                    <td><span class="badge ${statusClass}">${sp.status}</span></td>
-                    <td>
-                        <button class="btn btn-outline btn-sm" onclick="verSuporte(${sp.id})">Ver</button>
-                        ${sp.status !== 'fechado' ? `<button class="btn btn-primary btn-sm" onclick="abrirResponderSuporte(${sp.id})">Responder</button>` : ''}
-                    </td>
-                </tr>
-            `;
-        }).join('');
+            
+            const tr = document.createElement('tr');
+            tr.appendChild(criarEl('td', null, new Date(sp.data).toLocaleString()));
+            const tdUser = document.createElement('td');
+            tdUser.appendChild(document.createTextNode(sp.user_nome || ''));
+            tdUser.appendChild(document.createElement('br'));
+            tdUser.appendChild(criarEl('small', null, sp.user_email || ''));
+            tr.appendChild(tdUser);
+            const tdCat = document.createElement('td');
+            tdCat.appendChild(criarEl('span', 'badge badge-info', sp.categoria || ''));
+            tr.appendChild(tdCat);
+            tr.appendChild(criarEl('td', null, sp.assunto || ''));
+            const tdStatus = document.createElement('td');
+            tdStatus.appendChild(criarEl('span', `badge ${statusClass}`, sp.status || ''));
+            tr.appendChild(tdStatus);
+            
+            const tdAcoes = document.createElement('td');
+            const btnVer = criarEl('button', 'btn btn-outline btn-sm', 'Ver');
+            btnVer.addEventListener('click', () => verSuporte(sp.id));
+            tdAcoes.appendChild(btnVer);
+            if (sp.status !== 'fechado') {
+                const btnResp = criarEl('button', 'btn btn-primary btn-sm', 'Responder');
+                btnResp.addEventListener('click', () => abrirResponderSuporte(sp.id));
+                tdAcoes.appendChild(btnResp);
+            }
+            tr.appendChild(tdAcoes);
+            tbody.appendChild(tr);
+        });
     } catch(e) { 
         console.warn('Erro ao carregar suportes');
         showToast('Erro ao carregar suportes', 'error'); 
@@ -931,18 +1269,60 @@ async function verSuporte(id) {
         const data = await requisicaoApi('/admin/suporte');
         const suporte = data.suportes?.find(s => s.id == id);
         if (suporte) {
-            document.getElementById('suporte-detalhes').innerHTML = `
-                <p><strong>Usuario:</strong> ${escapeHtml(suporte.user_nome)}</p>
-                <p><strong>Email:</strong> ${suporte.user_email}</p>
-                <p><strong>Categoria:</strong> ${suporte.categoria}</p>
-                <p><strong>Status:</strong> ${suporte.status}</p>
-                <p><strong>Data:</strong> ${new Date(suporte.data).toLocaleString()}</p>
-                <p><strong>Assunto:</strong></p>
-                <p style="background: #f8f9fa; padding: 0.8rem; border-radius: 5px;">${escapeHtml(suporte.assunto)}</p>
-                <p><strong>Mensagem:</strong></p>
-                <p style="background: #f8f9fa; padding: 0.8rem; border-radius: 5px;">${escapeHtml(suporte.mensagem)}</p>
-                ${suporte.resposta ? `<p><strong>Resposta:</strong></p><p style="background: #e8f5e9; padding: 0.8rem; border-radius: 5px;">${escapeHtml(suporte.resposta)}</p>` : ''}
-            `;
+            const detalhes = document.getElementById('suporte-detalhes');
+            detalhes.innerHTML = '';
+            
+            const campos = [
+                ['Usuario:', suporte.user_nome],
+                ['Email:', suporte.user_email],
+                ['Categoria:', suporte.categoria],
+                ['Status:', suporte.status],
+                ['Data:', new Date(suporte.data).toLocaleString()]
+            ];
+            campos.forEach(([label, valor]) => {
+                const p = document.createElement('p');
+                const strong = document.createElement('strong');
+                strong.textContent = label + ' ';
+                p.appendChild(strong);
+                p.appendChild(document.createTextNode(String(valor || '')));
+                detalhes.appendChild(p);
+            });
+            
+            const pAssunto = document.createElement('p');
+            const strongAssunto = document.createElement('strong');
+            strongAssunto.textContent = 'Assunto:';
+            pAssunto.appendChild(strongAssunto);
+            detalhes.appendChild(pAssunto);
+            const assuntoDiv = criarEl('p', null, suporte.assunto || '');
+            assuntoDiv.style.background = '#f8f9fa';
+            assuntoDiv.style.padding = '0.8rem';
+            assuntoDiv.style.borderRadius = '5px';
+            detalhes.appendChild(assuntoDiv);
+            
+            const pMsg = document.createElement('p');
+            const strongMsg = document.createElement('strong');
+            strongMsg.textContent = 'Mensagem:';
+            pMsg.appendChild(strongMsg);
+            detalhes.appendChild(pMsg);
+            const msgDiv = criarEl('p', null, suporte.mensagem || '');
+            msgDiv.style.background = '#f8f9fa';
+            msgDiv.style.padding = '0.8rem';
+            msgDiv.style.borderRadius = '5px';
+            detalhes.appendChild(msgDiv);
+            
+            if (suporte.resposta) {
+                const pResp = document.createElement('p');
+                const strongResp = document.createElement('strong');
+                strongResp.textContent = 'Resposta:';
+                pResp.appendChild(strongResp);
+                detalhes.appendChild(pResp);
+                const respDiv = criarEl('p', null, suporte.resposta);
+                respDiv.style.background = '#e8f5e9';
+                respDiv.style.padding = '0.8rem';
+                respDiv.style.borderRadius = '5px';
+                detalhes.appendChild(respDiv);
+            }
+            
             document.getElementById('suporte-id').value = suporte.id;
             document.getElementById('suporte-resposta').value = '';
             document.getElementById('suporte-status').value = suporte.status || 'em_andamento';
@@ -957,7 +1337,9 @@ function abrirResponderSuporte(id) {
     document.getElementById('suporte-id').value = id;
     document.getElementById('suporte-resposta').value = '';
     document.getElementById('suporte-status').value = 'em_andamento';
-    document.getElementById('suporte-detalhes').innerHTML = '<p>Carregando...</p>';
+    const detalhes = document.getElementById('suporte-detalhes');
+    detalhes.innerHTML = '';
+    detalhes.appendChild(criarEl('p', null, 'Carregando...'));
     verSuporte(id);
 }
 
@@ -966,18 +1348,32 @@ async function carregarLogs() {
         const data = await requisicaoApi('/admin/logs'); 
         const tbody = document.getElementById('logs-tbody');
         if (!tbody) return;
+        tbody.innerHTML = '';
         
         const logs = data.logs || [];
         if (logs.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="5" style="text-align: center;">Nenhum log encontrado</td></tr>';
+            const tr = document.createElement('tr');
+            const td = criarEl('td', null, 'Nenhum log encontrado');
+            td.colSpan = 5;
+            td.style.textAlign = 'center';
+            tr.appendChild(td);
+            tbody.appendChild(tr);
             return;
         }
         
-        tbody.innerHTML = logs.map(l => {
+        logs.forEach(l => {
             const gravidadeClass = l.gravidade === 'critico' || l.gravidade === 'alta' ? 'badge-danger' : 
                                    l.gravidade === 'media' ? 'badge-warning' : 'badge-active';
-            return `<tr><td>${new Date(l.data).toLocaleString()}</td><td>${l.evento}</td><td>${l.usuario || '-'}</td><td>${l.ip || '-'}</td><td><span class="badge ${gravidadeClass}">${l.gravidade || 'info'}</span></td></tr>`;
-        }).join('');
+            const tr = document.createElement('tr');
+            tr.appendChild(criarEl('td', null, new Date(l.data).toLocaleString()));
+            tr.appendChild(criarEl('td', null, l.evento || ''));
+            tr.appendChild(criarEl('td', null, l.usuario || '-'));
+            tr.appendChild(criarEl('td', null, l.ip || '-'));
+            const tdGrav = document.createElement('td');
+            tdGrav.appendChild(criarEl('span', `badge ${gravidadeClass}`, l.gravidade || 'info'));
+            tr.appendChild(tdGrav);
+            tbody.appendChild(tr);
+        });
     } catch(e) { 
         console.warn('Erro ao carregar logs');
         showToast('Erro ao carregar logs', 'error'); 
@@ -1002,32 +1398,43 @@ async function carregarSolicitacoesExclusao() {
 function renderizarSolicitacoesExclusao(solicitacoes) {
     const tbody = document.getElementById('solicitacoes-exclusao-tbody');
     if (!tbody) return;
+    tbody.innerHTML = '';
     
     if (solicitacoes.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="6" style="text-align: center;">Nenhuma solicitacao de exclusao pendente</td></tr>';
+        const tr = document.createElement('tr');
+        const td = criarEl('td', null, 'Nenhuma solicitacao de exclusao pendente');
+        td.colSpan = 6;
+        td.style.textAlign = 'center';
+        tr.appendChild(td);
+        tbody.appendChild(tr);
         return;
     }
     
-    tbody.innerHTML = solicitacoes.map(s => {
+    solicitacoes.forEach(s => {
         const diasRestantes = calcularDiasRestantes(s.data_solicitacao);
-        return `
-            <tr>
-                <td>${new Date(s.data_solicitacao).toLocaleString()}</td>
-                <td><strong>${escapeHtml(s.usuario_nome)}</strong></td>
-                <td>${s.usuario_email}</td>
-                <td><span class="badge badge-info">${s.usuario_tipo}</span></td>
-                <td>
-                    <span class="badge ${diasRestantes > 0 ? 'badge-warning' : 'badge-danger'}">
-                        ${diasRestantes > 0 ? `${diasRestantes} dias` : 'Excluir agora'}
-                    </span>
-                </td>
-                <td>
-                    <button class="btn btn-danger btn-sm" onclick="confirmarExclusaoAdmin(${s.id})">Excluir Agora</button>
-                    <button class="btn btn-outline btn-sm" onclick="cancelarExclusao(${s.id})">Cancelar</button>
-                </td>
-            </tr>
-        `;
-    }).join('');
+        const tr = document.createElement('tr');
+        tr.appendChild(criarEl('td', null, new Date(s.data_solicitacao).toLocaleString()));
+        const tdNome = document.createElement('td');
+        tdNome.appendChild(criarEl('strong', null, s.usuario_nome || ''));
+        tr.appendChild(tdNome);
+        tr.appendChild(criarEl('td', null, s.usuario_email || ''));
+        const tdTipo = document.createElement('td');
+        tdTipo.appendChild(criarEl('span', 'badge badge-info', s.usuario_tipo || ''));
+        tr.appendChild(tdTipo);
+        const tdDias = document.createElement('td');
+        tdDias.appendChild(criarEl('span', `badge ${diasRestantes > 0 ? 'badge-warning' : 'badge-danger'}`, diasRestantes > 0 ? `${diasRestantes} dias` : 'Excluir agora'));
+        tr.appendChild(tdDias);
+        
+        const tdAcoes = document.createElement('td');
+        const btnExc = criarEl('button', 'btn btn-danger btn-sm', 'Excluir Agora');
+        btnExc.addEventListener('click', () => confirmarExclusaoAdmin(s.id));
+        tdAcoes.appendChild(btnExc);
+        const btnCanc = criarEl('button', 'btn btn-outline btn-sm', 'Cancelar');
+        btnCanc.addEventListener('click', () => cancelarExclusao(s.id));
+        tdAcoes.appendChild(btnCanc);
+        tr.appendChild(tdAcoes);
+        tbody.appendChild(tr);
+    });
 }
 
 function calcularDiasRestantes(dataSolicitacao) {
@@ -1105,28 +1512,40 @@ function carregarDadosConsentimento() {
 function renderizarConsentimentos(usuarios) {
     const tbody = document.getElementById('consentimentos-tbody');
     if (!tbody) return;
+    tbody.innerHTML = '';
     
     if (usuarios.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="7" style="text-align: center;">Nenhum consentimento registrado</td></tr>';
+        const tr = document.createElement('tr');
+        const td = criarEl('td', null, 'Nenhum consentimento registrado');
+        td.colSpan = 7;
+        td.style.textAlign = 'center';
+        tr.appendChild(td);
+        tbody.appendChild(tr);
         return;
     }
     
-    tbody.innerHTML = usuarios.map(u => {
+    usuarios.forEach(u => {
         const dataConsentimento = u.data_consentimento ? new Date(u.data_consentimento) : null;
         const dataFormatada = dataConsentimento ? dataConsentimento.toLocaleString('pt-BR') : 'N/A';
         
-        return `
-            <tr>
-                <td><strong>${escapeHtml(u.nome || 'Nao informado')}</strong></td>
-                <td>${escapeHtml(u.email || 'Nao informado')}</td>
-                <td><span class="badge badge-info">${u.tipo === 'ong' ? 'ONG' : 'Doador'}</span></td>
-                <td>${dataFormatada}</td>
-                <td>${escapeHtml(u.ip_consentimento || 'N/A')}</td>
-                <td><span class="badge badge-active">${escapeHtml(u.versao_termos || 'v1.0')}</span></td>
-                <td><span class="badge badge-success">Concordou</span></td>
-            </tr>
-        `;
-    }).join('');
+        const tr = document.createElement('tr');
+        const tdNome = document.createElement('td');
+        tdNome.appendChild(criarEl('strong', null, u.nome || 'Nao informado'));
+        tr.appendChild(tdNome);
+        tr.appendChild(criarEl('td', null, u.email || 'Nao informado'));
+        const tdTipo = document.createElement('td');
+        tdTipo.appendChild(criarEl('span', 'badge badge-info', u.tipo === 'ong' ? 'ONG' : 'Doador'));
+        tr.appendChild(tdTipo);
+        tr.appendChild(criarEl('td', null, dataFormatada));
+        tr.appendChild(criarEl('td', null, u.ip_consentimento || 'N/A'));
+        const tdVersao = document.createElement('td');
+        tdVersao.appendChild(criarEl('span', 'badge badge-active', u.versao_termos || 'v1.0'));
+        tr.appendChild(tdVersao);
+        const tdStatus = document.createElement('td');
+        tdStatus.appendChild(criarEl('span', 'badge badge-success', 'Concordou'));
+        tr.appendChild(tdStatus);
+        tbody.appendChild(tr);
+    });
 }
 
 function gerarRelatorioConsentimento() {

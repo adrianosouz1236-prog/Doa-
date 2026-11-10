@@ -1,14 +1,33 @@
-// doacoes_financeiras.js
+// doacoes_financeiras.js - CORRIGIDO
 const API_BASE_URL = window.location.origin + '/api';
 let csrfToken = '';
+
+// Domínios permitidos para redirecionamento (Mercado Pago)
+const DOMINIOS_PERMITIDOS = [
+    'mercadopago.com',
+    'mercadopago.com.br',
+    'www.mercadopago.com',
+    'www.mercadopago.com.br',
+    'sandbox.mercadopago.com'
+];
+
+function validarUrlRedirecionamento(url) {
+    if (!url || typeof url !== 'string') return false;
+    try {
+        const parsed = new URL(url);
+        if (parsed.protocol !== 'https:') return false;
+        return DOMINIOS_PERMITIDOS.some(dominio => 
+            parsed.hostname === dominio || parsed.hostname.endsWith('.' + dominio)
+        );
+    } catch (e) {
+        return false;
+    }
+}
 
 async function obterCsrfToken() {
     try {
         const response = await fetch(`${API_BASE_URL}/config/csrf-token`);
-        if (!response.ok) {
-            console.warn('CSRF token indisponivel');
-            return;
-        }
+        if (!response.ok) return;
         const data = await response.json();
         csrfToken = data.csrf_token || '';
         const el = document.getElementById('csrf-token');
@@ -34,9 +53,7 @@ function getToken() {
 function getHeaders() {
     const headers = { 'Content-Type': 'application/json' };
     const token = getToken();
-    if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-    }
+    if (token) headers['Authorization'] = `Bearer ${token}`;
     headers['X-CSRF-Token'] = csrfToken;
     return headers;
 }
@@ -98,8 +115,17 @@ async function carregarOngs() {
         const data = await apiRequest('/ongs');
         const ongs = data.ongs || [];
         const select = document.getElementById('ong-select');
-        select.innerHTML = '<option value="">Selecione uma ONG</option>' +
-            ongs.map(ong => `<option value="${ong.id}">${escapeHtml(ong.nome)} - ${escapeHtml(ong.cidade)}</option>`).join('');
+        select.innerHTML = '';
+        const optionDefault = document.createElement('option');
+        optionDefault.value = '';
+        optionDefault.textContent = 'Selecione uma ONG';
+        select.appendChild(optionDefault);
+        ongs.forEach(ong => {
+            const opt = document.createElement('option');
+            opt.value = ong.id;
+            opt.textContent = `${ong.nome} - ${ong.cidade || ''}`;
+            select.appendChild(opt);
+        });
     } catch (error) {
         showToast(error.message, 'error');
     }
@@ -143,7 +169,12 @@ async function enviarDoacaoFinanceira(e) {
             })
         });
         
+        // VALIDAÇÃO DE REDIRECT - Open Redirect fix
         if (data.redirect_url) {
+            if (!validarUrlRedirecionamento(data.redirect_url)) {
+                showToast('URL de pagamento inválida. Contate o suporte.', 'error');
+                return;
+            }
             window.location.href = data.redirect_url;
         } else {
             showToast('Erro: URL de pagamento nao disponivel', 'error');
@@ -175,28 +206,67 @@ async function carregarMinhasDoacoes() {
             container.innerHTML = '<p class="empty-state">Voce ainda nao fez nenhuma doacao financeira</p>';
             return;
         }
-        container.innerHTML = doacoes.map(d => {
-            const statusClass = d.status === 'confirmado' ? 'status-confirmado' : 'status-pendente';
-            const statusText = d.status === 'confirmado' ? 'Confirmado' : 'Pendente';
-            return `
-                <div class="doacao-item">
-                    <div class="doacao-header">
-                        <span class="doacao-ong">${escapeHtml(d.ong_nome)}</span>
-                        <span class="doacao-valor">R$ ${d.valor.toFixed(2)}</span>
-                    </div>
-                    <div class="doacao-detalhes">
-                        <span>${new Date(d.data_criacao).toLocaleString()}</span>
-                        <span class="doacao-metodo">${d.metodo_pagamento}</span>
-                        ${d.recorrente ? '<span class="badge-recorrente">Recorrente</span>' : ''}
-                        <span class="doacao-status ${statusClass}">${statusText}</span>
-                    </div>
-                    ${d.mensagem ? `<p class="doacao-mensagem">${escapeHtml(d.mensagem)}</p>` : ''}
-                    ${d.transacao_id ? `<small class="doacao-transacao">ID: ${d.transacao_id}</small>` : ''}
-                </div>
-            `;
-        }).join('');
+        // Construção segura via DOM
+        container.innerHTML = '';
+        doacoes.forEach(d => {
+            const item = document.createElement('div');
+            item.className = 'doacao-item';
+
+            const header = document.createElement('div');
+            header.className = 'doacao-header';
+            const ongSpan = document.createElement('span');
+            ongSpan.className = 'doacao-ong';
+            ongSpan.textContent = d.ong_nome || '';
+            const valorSpan = document.createElement('span');
+            valorSpan.className = 'doacao-valor';
+            valorSpan.textContent = `R$ ${d.valor.toFixed(2)}`;
+            header.appendChild(ongSpan);
+            header.appendChild(valorSpan);
+
+            const detalhes = document.createElement('div');
+            detalhes.className = 'doacao-detalhes';
+            const dataSpan = document.createElement('span');
+            dataSpan.textContent = new Date(d.data_criacao).toLocaleString();
+            const metodoSpan = document.createElement('span');
+            metodoSpan.className = 'doacao-metodo';
+            metodoSpan.textContent = d.metodo_pagamento || '';
+            detalhes.appendChild(dataSpan);
+            detalhes.appendChild(metodoSpan);
+            if (d.recorrente) {
+                const recSpan = document.createElement('span');
+                recSpan.className = 'badge-recorrente';
+                recSpan.textContent = 'Recorrente';
+                detalhes.appendChild(recSpan);
+            }
+            const statusSpan = document.createElement('span');
+            statusSpan.className = `doacao-status ${d.status === 'confirmado' ? 'status-confirmado' : 'status-pendente'}`;
+            statusSpan.textContent = d.status === 'confirmado' ? 'Confirmado' : 'Pendente';
+            detalhes.appendChild(statusSpan);
+
+            item.appendChild(header);
+            item.appendChild(detalhes);
+
+            if (d.mensagem) {
+                const msgP = document.createElement('p');
+                msgP.className = 'doacao-mensagem';
+                msgP.textContent = d.mensagem;
+                item.appendChild(msgP);
+            }
+            if (d.transacao_id) {
+                const transSmall = document.createElement('small');
+                transSmall.className = 'doacao-transacao';
+                transSmall.textContent = `ID: ${d.transacao_id}`;
+                item.appendChild(transSmall);
+            }
+
+            container.appendChild(item);
+        });
     } catch (error) {
-        container.innerHTML = `<p class="error-state">Erro ao carregar doacoes: ${error.message}</p>`;
+        container.innerHTML = '';
+        const p = document.createElement('p');
+        p.className = 'error-state';
+        p.textContent = `Erro ao carregar doacoes: ${error.message}`;
+        container.appendChild(p);
     }
 }
 
@@ -221,7 +291,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     carregarMinhasDoacoes();
     carregarEstatisticas();
     const form = document.getElementById('form-doacao-financeira');
-    if (form) {
-        form.addEventListener('submit', enviarDoacaoFinanceira);
-    }
+    if (form) form.addEventListener('submit', enviarDoacaoFinanceira);
 });
+
+window.validarUrlRedirecionamento = validarUrlRedirecionamento;

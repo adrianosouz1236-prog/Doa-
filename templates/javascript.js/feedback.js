@@ -1,14 +1,11 @@
-// feedback.js - COMPLETO
+// feedback.js - CORRIGIDO (XSS mitigado com textContent)
 const API_BASE_URL = window.location.origin + '/api';
 let csrfToken = '';
 
 async function obterCsrfToken() {
     try {
         const response = await fetch(`${API_BASE_URL}/config/csrf-token`);
-        if (!response.ok) {
-            console.warn('CSRF token indisponivel');
-            return;
-        }
+        if (!response.ok) return;
         const data = await response.json();
         csrfToken = data.csrf_token || '';
         const el = document.getElementById('csrf-token');
@@ -27,16 +24,12 @@ function showToast(message, type = 'info') {
     setTimeout(() => { toast.style.display = 'none'; }, 3000);
 }
 
-function getToken() {
-    return localStorage.getItem('token');
-}
+function getToken() { return localStorage.getItem('token'); }
 
 function getHeaders() {
     const headers = { 'Content-Type': 'application/json' };
     const token = getToken();
-    if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-    }
+    if (token) headers['Authorization'] = `Bearer ${token}`;
     headers['X-CSRF-Token'] = csrfToken;
     return headers;
 }
@@ -62,13 +55,6 @@ async function apiRequest(endpoint, options = {}) {
     }
 }
 
-function escapeHtml(text) {
-    if (!text) return '';
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
-}
-
 function updateAuthUI() {
     const token = getToken();
     const user = JSON.parse(localStorage.getItem('user') || 'null');
@@ -81,16 +67,10 @@ function updateAuthUI() {
         if (navButtons) navButtons.style.display = 'none';
         if (userMenu) {
             userMenu.style.display = 'flex';
-            if (userNameSpan) {
-                userNameSpan.textContent = user.nome?.split(' ')[0] || 'Usuario';
-            }
+            if (userNameSpan) userNameSpan.textContent = user.nome?.split(' ')[0] || 'Usuario';
             const dashboardLink = userMenu.querySelector('.dropdown-menu a[href="/dashboard_ong.html"]');
             if (dashboardLink) {
-                if (userType === 'doador') {
-                    dashboardLink.style.display = 'none';
-                } else {
-                    dashboardLink.style.display = 'block';
-                }
+                dashboardLink.style.display = userType === 'doador' ? 'none' : 'block';
             }
         }
     } else {
@@ -112,9 +92,7 @@ function setupAuth() {
     const hamburger = document.getElementById('hamburger');
     const navMenu = document.getElementById('nav-menu');
     if (hamburger && navMenu) {
-        hamburger.addEventListener('click', () => {
-            navMenu.classList.toggle('active');
-        });
+        hamburger.addEventListener('click', () => navMenu.classList.toggle('active'));
     }
 }
 
@@ -170,30 +148,68 @@ async function carregarMeusFeedbacks() {
             container.innerHTML = '<div class="empty-state"><p>Voce ainda nao enviou nenhum feedback</p></div>';
             return;
         }
-        container.innerHTML = feedbacks.map(fb => {
-            const dataEnvio = new Date(fb.data);
-            const statusClass = fb.status === 'respondido' ? 'respondido' : 'pendente';
-            const statusText = fb.status === 'respondido' ? 'Respondido' : 'Pendente';
-            return `
-                <div class="feedback-item">
-                    <div class="feedback-header">
-                        <span class="feedback-tipo">${fb.tipo}</span>
-                        <span class="feedback-status ${statusClass}">${statusText}</span>
-                        <span class="feedback-data">${dataEnvio.toLocaleDateString('pt-BR')}</span>
-                    </div>
-                    <p class="feedback-mensagem">${escapeHtml(fb.mensagem)}</p>
-                    ${fb.resposta ? `
-                        <div class="feedback-resposta">
-                            <strong>Resposta:</strong>
-                            <p>${escapeHtml(fb.resposta)}</p>
-                            <small>${fb.data_resposta ? new Date(fb.data_resposta).toLocaleDateString('pt-BR') : ''}</small>
-                        </div>
-                    ` : ''}
-                </div>
-            `;
-        }).join('');
+
+        // Construção segura via DOM (sem innerHTML com dados)
+        container.innerHTML = '';
+        feedbacks.forEach(fb => {
+            const item = document.createElement('div');
+            item.className = 'feedback-item';
+
+            const header = document.createElement('div');
+            header.className = 'feedback-header';
+
+            const tipoSpan = document.createElement('span');
+            tipoSpan.className = 'feedback-tipo';
+            tipoSpan.textContent = fb.tipo || '';
+
+            const statusSpan = document.createElement('span');
+            const isRespondido = fb.status === 'respondido';
+            statusSpan.className = `feedback-status ${isRespondido ? 'respondido' : 'pendente'}`;
+            statusSpan.textContent = isRespondido ? 'Respondido' : 'Pendente';
+
+            const dataSpan = document.createElement('span');
+            dataSpan.className = 'feedback-data';
+            dataSpan.textContent = new Date(fb.data).toLocaleDateString('pt-BR');
+
+            header.appendChild(tipoSpan);
+            header.appendChild(statusSpan);
+            header.appendChild(dataSpan);
+
+            const msgP = document.createElement('p');
+            msgP.className = 'feedback-mensagem';
+            msgP.textContent = fb.mensagem || '';
+
+            item.appendChild(header);
+            item.appendChild(msgP);
+
+            if (fb.resposta) {
+                const respDiv = document.createElement('div');
+                respDiv.className = 'feedback-resposta';
+
+                const strong = document.createElement('strong');
+                strong.textContent = 'Resposta:';
+                respDiv.appendChild(strong);
+
+                const respP = document.createElement('p');
+                respP.textContent = fb.resposta;
+                respDiv.appendChild(respP);
+
+                if (fb.data_resposta) {
+                    const small = document.createElement('small');
+                    small.textContent = new Date(fb.data_resposta).toLocaleDateString('pt-BR');
+                    respDiv.appendChild(small);
+                }
+                item.appendChild(respDiv);
+            }
+
+            container.appendChild(item);
+        });
     } catch (error) {
-        container.innerHTML = `<p class="error-state">Erro ao carregar feedbacks: ${error.message}</p>`;
+        container.innerHTML = '';
+        const p = document.createElement('p');
+        p.className = 'error-state';
+        p.textContent = `Erro ao carregar feedbacks: ${error.message}`;
+        container.appendChild(p);
     }
 }
 
@@ -202,7 +218,5 @@ document.addEventListener('DOMContentLoaded', async () => {
     setupAuth();
     carregarMeusFeedbacks();
     const form = document.getElementById('feedback-form');
-    if (form) {
-        form.addEventListener('submit', enviarFeedback);
-    }
+    if (form) form.addEventListener('submit', enviarFeedback);
 });
