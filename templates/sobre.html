@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sobre - Doa+</title>
+    <link rel="stylesheet" href="estilos.css/index.css">
+    <link rel="stylesheet" href="estilos.css/badges.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+    <header class="header">
+        <nav class="navbar">
+            <div class="logo">
+                <a href="/"><span class="logo-text">❤️ Doa+</span></a>
+            </div>
+            <ul class="nav-menu" id="nav-menu">
+                <li><a href="/" class="nav-link">Início</a></li>
+                <li><a href="/#necessidades" class="nav-link">🎯 Necessidades</a></li>
+                <li><a href="/#ongs-section" class="nav-link">🏢 ONGs</a></li>
+                <li><a href="/#voluntariado-section" class="nav-link">🤝 Voluntariado</a></li>
+                <li><a href="/#ranking-section" class="nav-link">🏆 Ranking</a></li>
+                <li><a href="/#eventos" class="nav-link">📅 Eventos</a></li>
+                <li><a href="/doacoes_financeiras.html" class="nav-link">💰 Doações</a></li>
+                <li><a href="/sobre" class="nav-link active">Sobre</a></li>
+            </ul>
+            <div class="nav-actions">
+                <div class="nav-buttons" id="nav-buttons">
+                    <a href="/login.html" class="btn btn-outline">Entrar</a>
+                    <a href="/cadastro.html" class="btn btn-primary">Cadastrar</a>
+                </div>
+                <div class="user-menu" id="user-menu" style="display: none;">
+                    <span id="user-name"></span>
+                    <div class="dropdown-menu">
+                        <a href="/perfil_doador.html">👤 Meu Perfil</a>
+                        <a href="/dashboard_ong.html" id="dashboard-link-ong">📊 Dashboard (ONG)</a>
+                        <a href="/doacoes_financeiras.html">💰 Doações Financeiras</a>
+                        <a href="/feedback.html">📝 Feedback</a>
+                        <a href="/suporte.html">🆘 Suporte</a>
+                        <a href="/central_ajuda.html">📚 Central de Ajuda</a>
+                        <a href="#" id="logout-btn">🚪 Sair</a>
+                    </div>
+                </div>
+            </div>
+            <button class="hamburger" id="hamburger">
+                <span></span><span></span><span></span>
+            </button>
+        </nav>
+    </header>
+
+    <main style="padding: 4rem 1rem; background: #f8f9fa; min-height: calc(100vh - 200px);">
+        <div class="container" style="max-width: 1200px; margin: 0 auto;">
+            <div style="text-align: center; margin-bottom: 3rem;">
+                <h1 style="font-size: 2.5rem; color: #2c3e50; margin-bottom: 0.5rem;">Sobre a Plataforma Doa+</h1>
+                <p style="color: #7f8c8d; font-size: 1.2rem;">Conectando quem quer ajudar com quem realmente precisa</p>
+            </div>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; margin-bottom: 3rem;">
+                <div style="background: white; padding: 2rem; border-radius: 15px; box-shadow: 0 2px 10px rgba(0,0,0,0.1);">
+                    <h2 style="color: #27ae60; margin-bottom: 1rem;">🎯 Nossa Missão</h2>
+                    <p style="color: #555; line-height: 1.8;">
+                        O Doa+ é uma plataforma que facilita a conexão entre doadores e organizações não governamentais (ONGs), 
+                        tornando o processo de doação simples, transparente e seguro. Acreditamos que pequenos gestos podem 
+                        transformar vidas e construir um mundo mais solidário.
+                    </p>
+                </div>
+                <div style="background: white; padding: 2rem; border-radius: 15px; box-shadow: 0 2px 10px rgba(0,0,0,0.1);">
+                    <h2 style="color: #27ae60; margin-bottom: 1rem;">💡 Como Funciona</h2>
+                    <p style="color: #555; line-height: 1.8;">
+                        Doadores podem visualizar necessidades reais cadastradas por ONGs verificadas, fazer doações de itens 
+                        ou contribuições financeiras de forma segura. As ONGs recebem as doações e podem gerenciar suas 
+                        necessidades, eventos e parcerias através do painel de controle.
+                    </p>
+                </div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1.5rem; margin-bottom: 3rem;">
+                <div style="background: white; padding: 2rem; border-radius: 15px; text-align: center; box-shadow: 0 2px 10px rgba(0,0,0,0.1);">
+                    <div style="font-size: 3rem; margin-bottom: 1rem;">🔒</div>
+                    <h3 style="color: #2c3e50; margin-bottom: 0.5rem;">Segurança</h3>
+                    <p style="color: #7f8c8d;">Conexão criptografada, proteção de dados e conformidade com a LGPD.</p>
+                </div>
+                <div style="background: white; padding: 2rem; border-radius: 15px; text-align: center; box-shadow: 0 2px 10px rgba(0,0,0,0.1);">
+                    <div style="font-size: 3rem; margin-bottom: 1rem;">🤝</div>
+                    <h3 style="color: #2c3e50; margin-bottom: 0.5rem;">Transparência</h3>
+                    <p style="color: #7f8c8d;">Acompanhe suas doações e veja o impacto real que você está gerando.</p>
+                </div>
+                <div style="background: white; padding: 2rem; border-radius: 15px; text-align: center; box-shadow: 0 2px 10px rgba(0,0,0,0.1);">
+                    <div style="font-size: 3rem; margin-bottom: 1rem;">❤️</div>
+                    <h3 style="color: #2c3e50; margin-bottom: 0.5rem;">Gratuito</h3>
+                    <p style="color: #7f8c8d;">A plataforma é 100% gratuita para doadores e ONGs. Sem taxas ocultas.</p>
+                </div>
+            </div>
+
+            <div style="background: white; padding: 2rem; border-radius: 15px; box-shadow: 0 2px 10px rgba(0,0,0,0.1);">
+                <h2 style="color: #2c3e50; margin-bottom: 1rem; text-align: center;">📞 Entre em Contato</h2>
+                <p style="color: #555; text-align: center; line-height: 2;">
+                    <strong>Email:</strong> contato@doamais.org<br>
+                    <strong>Telefone:</strong> (11) 99999-9999<br>
+                    <strong>Horário de Atendimento:</strong> Segunda a Sexta, das 9h às 18h<br>
+                    <strong>Endereço:</strong> São Paulo, SP - Brasil
+                </p>
+            </div>
+        </div>
+    </main>
+
+    <footer class="footer">
+        <div class="container">
+            <div class="footer-bottom" style="padding-top: 1rem;">
+                <p>&copy; 2024 Doa+ - Todos os direitos reservados</p>
+            </div>
+        </div>
+    </footer>
+
+    <script src="javascript.js/index.js"></script>
+</body>
+</html>

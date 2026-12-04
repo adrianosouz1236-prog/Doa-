@@ -1,4 +1,4 @@
-// perfil_ong.js
+// perfil_ong.js - COMPLETO E CORRIGIDO
 const API_BASE_URL = window.location.origin + '/api';
 let csrfToken = '';
 
@@ -20,6 +20,7 @@ async function obterCsrfToken() {
 
 function showToast(message, type = 'info') {
     const toast = document.getElementById('toast');
+    if (!toast) return;
     const toastMessage = toast.querySelector('.toast-message');
     toastMessage.textContent = message;
     toast.className = `toast toast-${type}`;
@@ -44,12 +45,18 @@ function updateAuthUI() {
     const navButtons = document.getElementById('nav-buttons');
     const userMenu = document.getElementById('user-menu');
     const userNameSpan = document.getElementById('user-name');
+    const userType = localStorage.getItem('userType');
 
     if (token && user) {
         if (navButtons) navButtons.style.display = 'none';
         if (userMenu) {
             userMenu.style.display = 'flex';
             if (userNameSpan) userNameSpan.textContent = user.nome?.split(' ')[0] || 'Usuario';
+        }
+        // CORRIGIDO: Esconde o link do dashboard para doadores
+        const dashboardLink = userMenu?.querySelector('.dropdown-menu a[href="/dashboard_ong.html"]');
+        if (dashboardLink) {
+            dashboardLink.style.display = userType === 'doador' ? 'none' : 'block';
         }
     } else {
         if (navButtons) navButtons.style.display = 'flex';

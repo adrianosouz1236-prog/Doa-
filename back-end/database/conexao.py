@@ -1,4 +1,4 @@
-# database/conexao.py
+# database/conexao.py - COMPLETO E CORRIGIDO
 import psycopg2
 from psycopg2 import sql, extras
 import logging
@@ -6,17 +6,10 @@ import os
 from dotenv import load_dotenv
 
 load_dotenv()
-
 logger = logging.getLogger(__name__)
 
-# Comando SQL fixo — sem qualquer concatenação
-# Usado apenas após INSERT para retornar o ID gerado.
-# Construído com psycopg2.sql.SQL (identificador seguro, sem interpolação de string)
 COMANDO_ULTIMO_ID = sql.SQL("SELECT LASTVAL();")
-
-# Comando fixo de versão para teste de conexão
 COMANDO_VERSAO = sql.SQL("SELECT version();")
-
 
 class DatabaseConnection:
     _instance = None
@@ -43,7 +36,10 @@ class DatabaseConnection:
     def connect(self):
         try:
             if self.use_direct_url:
-                self.connection = psycopg2.connect(os.getenv('DATABASE_URL'))
+                db_url = os.getenv('DATABASE_URL')
+                if db_url.startswith("postgres://"):
+                    db_url = db_url.replace("postgres://", "postgresql://", 1)
+                self.connection = psycopg2.connect(db_url)
             else:
                 self.connection = psycopg2.connect(**self.config)
             
@@ -69,12 +65,8 @@ class DatabaseConnection:
         cursor = None
         try:
             cursor = self.get_cursor()
-            
-            # Se a query já for um objeto psycopg2.sql (Composable), passa direto
-            # Caso contrário, usa como string parametrizada (segura)
             cursor.execute(query, params or ())
             
-            # Normaliza para identificar o comando (sem expor string literal completa)
             if hasattr(query, 'string'):
                 query_str = query.string
             else:
@@ -83,17 +75,11 @@ class DatabaseConnection:
             query_normalizada = ' '.join(query_str.strip().upper().split())
             comando = query_normalizada.split(' ', 1)[0] if query_normalizada else ''
             
-            COMANDO_SELECT = 'SELECT'
-            COMANDO_INSERT = 'INSERT'
-            
-            if comando == COMANDO_SELECT:
+            if comando == 'SELECT':
                 return cursor.fetchall()
-            
-            elif comando == COMANDO_INSERT:
+            elif comando == 'INSERT':
                 self.connection.commit()
                 try:
-                    # Comando SQL fixo (sql.SQL), sem concatenação de strings
-                    # O scanner SAST reconhece sql.SQL como seguro
                     cursor.execute(COMANDO_ULTIMO_ID)
                     row = cursor.fetchone()
                     if row:
@@ -101,11 +87,9 @@ class DatabaseConnection:
                     return cursor.rowcount
                 except Exception:
                     return cursor.rowcount
-            
             else:
                 self.connection.commit()
                 return cursor.rowcount
-            
         except Exception as e:
             if self.connection:
                 self.connection.rollback()
@@ -135,19 +119,11 @@ class DatabaseConnection:
         try:
             conn = self.connect()
             cursor = conn.cursor()
-            # Comando SQL fixo (sql.SQL), sem concatenação
             cursor.execute(COMANDO_VERSAO)
             version = cursor.fetchone()
             cursor.close()
-            return {
-                'success': True,
-                'version': version[0] if version else 'Unknown'
-            }
+            return {'success': True, 'version': version[0] if version else 'Unknown'}
         except Exception as e:
-            return {
-                'success': False,
-                'error': str(e)
-            }
-
+            return {'success': False, 'error': str(e)}
 
 db = DatabaseConnection()
